@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: elicitation-probe-mcp
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: python server.py
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: AUTH_MODE
+        value: log            # switch to "enforce" once you see the STS token claims in the logs
+      - key: OKTA_ISSUER
+        sync: false           # https://<org>.oktapreview.com/oauth2/<asId> that issues the STS token
+      - key: OKTA_AUDIENCE
+        sync: false           # audience configured for this MCP resource
+      - key: REQUIRED_SCOPES
+        sync: false
