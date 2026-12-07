@@ -90,7 +90,9 @@ class OktaTokenMiddleware:
 
 
 # ---------------------------------------------------------------- MCP server
-mcp = FastMCP("elicitation-probe")
+# host="0.0.0.0": the SDK otherwise enables DNS-rebinding protection that only allows
+# Host: localhost, and rejects the Render hostname with 421 Misdirected Request.
+mcp = FastMCP("elicitation-probe", host="0.0.0.0")
 
 
 class DbLogin(BaseModel):
