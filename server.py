@@ -82,7 +82,9 @@ class OktaTokenMiddleware:
                  "VALID" if ok else "REJECTED", reason, brief)
         if not ok and AUTH_MODE == "enforce":
             resp = JSONResponse({"error": "unauthorized", "detail": reason}, status_code=401,
-                                headers={"WWW-Authenticate": f'Bearer error="invalid_token", error_description="{reason}"'})
+                                headers={"WWW-Authenticate": (
+                                    f'Bearer resource_metadata="{_base_url(headers)}/.well-known/oauth-protected-resource/mcp", '
+                                    f'error="invalid_token", error_description="{reason}"')})
             return await resp(scope, receive, send)
         return await self.app(scope, receive, send)
 
@@ -154,6 +156,40 @@ async def elicit_url(ctx: Context) -> str:
 @mcp.custom_route("/healthz", methods=["GET"])
 async def healthz(_request):
     return PlainTextResponse("ok")
+
+
+# ------------------------------------------- RFC 9728 protected resource metadata
+def _base_url(headers=None) -> str:
+    """Public origin of this server: PUBLIC_URL, else Render's RENDER_EXTERNAL_URL, else the Host header."""
+    url = os.getenv("PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL")
+    if url:
+        return url.rstrip("/")
+    headers = headers or {}
+    proto = headers.get("x-forwarded-proto", "http")
+    return f"{proto}://{headers.get('host', 'localhost')}"
+
+
+def _resource_metadata(headers) -> dict:
+    base = _base_url(headers)
+    meta = {
+        "resource": AUDIENCE or f"{base}/mcp",
+        "authorization_servers": [ISSUER] if ISSUER else [],
+        "bearer_methods_supported": ["header"],
+        "resource_name": "elicitation-probe",
+    }
+    if REQUIRED_SCOPES:
+        meta["scopes_supported"] = sorted(REQUIRED_SCOPES)
+    return meta
+
+
+@mcp.custom_route("/.well-known/oauth-protected-resource", methods=["GET"])
+async def prm_root(request):
+    return JSONResponse(_resource_metadata(request.headers))
+
+
+@mcp.custom_route("/.well-known/oauth-protected-resource/mcp", methods=["GET"])
+async def prm_mcp(request):
+    return JSONResponse(_resource_metadata(request.headers))
 
 
 app = OktaTokenMiddleware(mcp.streamable_http_app())
